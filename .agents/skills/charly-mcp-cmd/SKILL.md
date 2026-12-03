@@ -217,7 +217,7 @@ The plaintext is fed straight to the matcher pipeline. There is no JSON output f
 
 ## Declarative authoring examples
 
-Checks currently shipping in the three provider candies (`candy/jupyter/charly.yml`, `candy/jupyter-ml/charly.yml`, `candy/chrome-devtools-mcp/charly.yml`), as list items under each candy's `plan:`:
+Checks shipping in the three provider candies (`candy/jupyter/charly.yml`, `candy/jupyter-ml/charly.yml`, `candy/chrome-devtools-mcp/charly.yml`), as list items under each candy's `plan:`:
 
 ```yaml
 # Liveness check — fastest sanity verification
@@ -310,7 +310,7 @@ The server is the `command:mcp` leg of `candy/plugin-mcp` (`serve.go`), fed by O
 1. **Reflection (host-side)** — at startup `buildMcpServer(bin, readOnly, noDefaultRepo)` fork/execs `charly __cli-model` (`fetchCLIModel` — deliberately with NO project prefix: the model needs no project, so a cold-start network blip can never strip the project prefix) and registers one tool per model leaf via `cliLeafToTool(leaf, destructive)`:
    - **Name**: dot-joined command path (e.g. `box.build`, `test.mcp.ping`, `config.setup`).
    - **Description**: the leaf's help, with a `[destructive: …]` annotation appended for mutating tools.
-   - **InputSchema**: JSON schema built from the model's args (`argToSchema`) — positionals become required properties, flags optional ones, `enum:`/`default:` surfaced. **Every schema has `additionalProperties: false`** — unknown keys are rejected by the SDK's input validation before the handler runs. The schema validator is LLM-honest about the allowed surface.
+   - **InputSchema**: JSON schema built from the model's args (`argToSchema`) — positionals become required properties, flags optional ones, `enum:` surfaced. **A non-empty `default` in the CLI model IS the default** (D-DEF-1: no flag stands beside a default): it is emitted coerced to the property's type, and an absent or uncoercible one emits no `default`. **Every schema has `additionalProperties: false`** — unknown keys are rejected by the SDK's input validation before the handler runs. The schema validator is LLM-honest about the allowed surface.
    - **Annotations**: destructive tools get `DestructiveHint: &true`; everything else gets `ReadOnlyHint: true`.
 
 2. **Destructive gating** — `mcpDestructivePaths` (`serve.go`) is an explicit allowlist of mutating tool paths (the lifecycle, config, secrets, deploy, image build/scaffold/edit, layer edit, VM, udev, alias, record, tmux, and settings families). When `--read-only` is set, `buildMcpServer` skips registration entirely rather than gating at runtime. `box.fetch` (idempotent, additive cache prime) and `box.cat` (read-only file read) are **not** in the destructive set despite living in the authoring family — they're safe under `--read-only`.
@@ -398,7 +398,7 @@ Every CLI verb under `charly box …` and `charly candy …` auto-becomes an MCP
 | `box.new.project` | Scaffold `charly.yml` (the build vocabulary is embedded in the charly binary), `candy/`, `.gitignore`. |
 | `box.new.box` | Append a new image entry to `charly.yml`. |
 | `box.new.candy` | Scaffold `candy/<name>/charly.yml` with a stub. |
-| `box.set` | Set any value in `charly.yml` by dot-path (`defaults.tag`, `images.foo.layers`, …). Value is parsed as YAML. |
+| `box.set` | Set any value in `charly.yml` by dot-path (`default.image_registry`, `box.foo.candy`, …). Value is parsed as YAML. |
 | `box.add-candy` / `box.rm-candy` | Append / remove a layer from an image's `candy:` list (idempotent). |
 | `candy.set` | Set any value in `candy/<name>/charly.yml` by dot-path. |
 | `candy.add-rpm` / `candy.add-deb` / `candy.add-pac` / `candy.add-aur` / `candy.add-apk` | Append packages to a layer's `<format>.packages` list. Idempotent. Upgrades scaffold's null `package:` value to a real sequence. |

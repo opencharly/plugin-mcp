@@ -61,8 +61,6 @@ The MCP-exclusive fields (`tool:`, `uri:`, `input:`, `mcp_name:`) live inside th
 ## Related
 
 - Owning skill: `/charly-build:charly-mcp-cmd` — the `mcp:` check verb + `charly
-  mcp serve` reference (owned by `layer-charly-build`; the plugin candy carries
-  no `skill:` entity of its own, and the gap is tracked in
-  [opencharly/opencharly#291](https://github.com/opencharly/opencharly/issues/291)).
+  mcp serve` reference.
 - `/charly-internals:plugin` — the plugin/provider model.
 - [`opencharly/charly`](https://github.com/opencharly/charly) — the charly CLI.
