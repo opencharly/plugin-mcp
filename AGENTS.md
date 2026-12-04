@@ -12,7 +12,7 @@ Canonical files:
 - `candy/plugin-mcp/` — the Go source: `plugin.go`, `provider.go`, `methods.go`,
   `resolve.go`, `command.go`, `serve.go`, `schema/mcp.cue`,
   `params/cue_types_gen.go`, `cmd/serve/main.go`.
-- `.github/workflows/tag-on-merge.yml` — CalVer tag + `CHANGELOG/` on merge.
+- `.github/workflows/tag-on-merge.yml` — the CalVer tag at every merge commit.
 - `README.md` — user overview only; never agent guidance.
 
 ## Load these skills first (R0)
