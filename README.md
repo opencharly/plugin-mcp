@@ -56,7 +56,7 @@ The MCP-exclusive fields (`tool:`, `uri:`, `input:`, `mcp_name:`) live inside th
   `methods.go`, `resolve.go`, `command.go`, `serve.go`, `schema/mcp.cue` (the
   self-contained `#McpInput`), `params/cue_types_gen.go`, and `cmd/serve/main.go`.
 - `charly.yml` — the root project manifest (`discover: candy`).
-- `.github/workflows/tag-on-merge.yml` — CalVer tag + `CHANGELOG/` on merge.
+- `.github/workflows/tag-on-merge.yml` — the CalVer tag at every merge commit.
 
 ## Related
 
