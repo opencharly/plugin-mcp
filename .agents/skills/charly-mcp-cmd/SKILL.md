@@ -11,7 +11,7 @@ description: |-
 - **Client** — the declarative `mcp:` check verb: connect to an MCP server declared via
   `mcp_provide` and probe, call or read it. Authored as an `mcp:` step in a candy/box plan
   and run with `charly check live <image> --filter mcp`; served out-of-process by
-  `candy/plugin-mcp`, with no host `charly check` subcommand. Used to test MCP endpoints
+  `candy/plugin-mcp`, with no host `charly check` subcommand. It probes MCP endpoints
   shipped by `jupyter-mcp`, `chrome-devtools-mcp`, or the charly server itself.
 - **Server** — `charly mcp serve`: expose the entire charly CLI surface, one tool per leaf
   command, over Streamable HTTP or stdio. Used by LLM agents (Claude Code, Open WebUI,
@@ -104,7 +104,7 @@ reached, or changing either leg's surface in `candy/plugin-mcp`.
 
 | Symptom | Cause | The ONE action |
 |---|---|---|
-| `container port … is not published to a host port` | The instance's `charly.yml` `port:` entry replaced the image-declared list | Add the mcp port or drop the `port:` override, then `charly config` and restart; see `references/client.md` |
+| `container port … is not published to a host port` | The instance's `charly.yml` `port:` entry replaces the image-declared list | Add the mcp port or drop the `port:` override, then `charly config` and restart; see `references/client.md` |
 | `image provides multiple mcp servers` | More than one `mcp_provide` and no `mcp_name:` | Name the server in the step |
 | A tool returns empty output | The invoked command writes with `println` (to stderr), not `fmt.Println` (to stdout) | Fix the command; the tool result carries the subprocess's stdout |
 | `unsupported mcp transport …` | The declared `transport:` is neither http nor sse | Declare `http` (or `sse` for a legacy server) |
