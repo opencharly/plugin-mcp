@@ -15,7 +15,7 @@ Canonical files:
 - `.github/workflows/tag-on-merge.yml` — the CalVer tag at every merge commit.
 - `README.md` — user overview only; never agent guidance.
 
-## Load these skills first (R0)
+## Load these skills first (C0)
 
 - `/charly-internals:plugin` — the plugin authoring reference: the `plugin:`
   block, the unified Provider model, the per-plugin CUE-schema contract,
@@ -36,7 +36,7 @@ Canonical files:
 - The merge gate is the **org-wide** `charly/pr-validator` (required check
   `validate / validate`, defined in `opencharly/.github`); this repo has **no**
   per-repo candy gate.
-- The live R10 witness is an MCP-providing pod bed whose check composes this
+- The live witness is an MCP-providing pod bed whose check composes this
   plugin (e.g. jupyter / chrome-devtools-mcp) plus the `charly-mcp` candy that
   runs `charly mcp serve`.
 
