@@ -53,9 +53,11 @@ Kong command tree — the core CLI struct plus the builtin command-provider gram
    - **Name**: the dot-joined command path (`box.build`, `test.mcp.ping`, `config.setup`).
    - **Description**: the leaf's help, with `[destructive: …]` appended for mutating tools.
    - **InputSchema**: built from the model's args (`argToSchema`) — positionals required,
-     flags optional, `enum:`/`default:` surfaced. **Every schema carries
-     `additionalProperties: false`**, so the SDK rejects unknown keys before the handler
-     runs.
+     flags optional, `enum:` surfaced. **A non-empty `default` in the CLI model IS the
+     default** (D-DEF-1: no flag stands beside a default): it is emitted coerced to the
+     property's type, and an absent or uncoercible one emits no `default`. **Every schema
+     carries `additionalProperties: false`**, so the SDK rejects unknown keys before the
+     handler runs.
    - **Annotations**: mutating tools get `DestructiveHint: &true`; everything else gets
      `ReadOnlyHint: true`.
 2. **Destructive gating.** `mcpDestructivePaths` is the explicit allowlist of mutating tool

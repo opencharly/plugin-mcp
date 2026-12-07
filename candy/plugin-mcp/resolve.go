@@ -77,7 +77,7 @@ func resolveMcpEndpoint(ctx context.Context, cc kit.CheckContext, env *mcpEnv, m
 	// container label path stays unchanged: container-network URLs (incl. loopback inside the
 	// container) always go through ResolveEndpoint. Env URLs with a non-loopback host go through
 	// ResolveEndpoint too (a VM's forwarded port, the vnc verb's pod+VM pattern).
-	if !(fromEnv && isLoopbackURL(entry.URL)) {
+	if !fromEnv || !isLoopbackURL(entry.URL) {
 		rewritten, err = rewriteURLViaEndpoint(ctx, cc.ResolveEndpoint, entry.URL, env.ContainerName)
 		if err != nil {
 			return nil, err

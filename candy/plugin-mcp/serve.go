@@ -366,8 +366,8 @@ func cliLeafToTool(leaf spec.CLILeaf, destructive bool) *mcp.Tool {
 }
 
 // argToSchema produces a JSON-Schema fragment for one CLI arg (positional or flag). The
-// CLI model already carries the inferred facts (Type/Enum/Default+HasDefault/IsSlice+
-// ElemType/IsMap), so this needs no reflect/kong.
+// CLI model already carries the inferred facts (Type/Enum/Default/IsSlice+ElemType/IsMap), so
+// this needs no reflect/kong. A present Default IS the default (D-DEF-1): there is no flag beside it.
 func argToSchema(a spec.CLIArg) map[string]any {
 	out := map[string]any{}
 	if a.Help != "" {
@@ -402,7 +402,7 @@ func argToSchema(a spec.CLIArg) map[string]any {
 	}
 	out["type"] = t
 
-	if a.HasDefault && a.Default != "" {
+	if a.Default != "" {
 		// Coerce the default string into the schema's type so JSON-Schema validators accept
 		// it (mirrors the original valueToSchema).
 		switch t {

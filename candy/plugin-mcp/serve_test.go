@@ -130,3 +130,35 @@ func TestChildCharlyEnv_InheritsProjectEnv(t *testing.T) {
 		t.Errorf("CHARLY_PROJECT_REPO was stripped or altered: got %q, want %q", v, "opencharly/charly")
 	}
 }
+
+// TestArgToSchema_PresentDefaultIsTheDefault pins the D-DEF-1 reading of the CLI model: a
+// non-empty Default is emitted as the JSON-Schema default (coerced to the arg's type), and an
+// absent one emits none. The model carries no flag beside the value, so the value alone decides.
+func TestArgToSchema_PresentDefaultIsTheDefault(t *testing.T) {
+	cases := []struct {
+		name string
+		arg  spec.CLIArg
+		want any // nil = no "default" key
+	}{
+		{"integer", spec.CLIArg{Type: "integer", Default: "3"}, int64(3)},
+		{"boolean", spec.CLIArg{Type: "boolean", Default: "true"}, true},
+		{"number", spec.CLIArg{Type: "number", Default: "1.5"}, 1.5},
+		{"string", spec.CLIArg{Default: "fedora"}, "fedora"},
+		{"absent", spec.CLIArg{Type: "integer"}, nil},
+		{"uncoercible", spec.CLIArg{Type: "integer", Default: "x"}, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := argToSchema(tc.arg)["default"]
+			if tc.want == nil {
+				if ok {
+					t.Fatalf("default = %#v, want no default key", got)
+				}
+				return
+			}
+			if !ok || got != tc.want {
+				t.Fatalf("default = %#v (present=%v), want %#v", got, ok, tc.want)
+			}
+		})
+	}
+}
