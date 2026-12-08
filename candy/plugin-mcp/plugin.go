@@ -53,11 +53,12 @@ func NewProvider() pb.ProviderServer { return &provider{} }
 // tokens parsed by kong). The candy's plugin.providers declaration still lists command:mcp
 // (that drives the CLI-grammar prescan + the baked `.providers` manifest).
 func NewMeta() pb.PluginMetaServer {
-	return sdk.NewMeta("2026.178.1200",
+	return sdk.NewMeta(
 		[]sdk.ProvidedCapability{
 			{Class: "verb", Word: "mcp", InputDef: "#McpInput"},
 		},
-		schemaFS)
+		schemaFS,
+	)
 }
 
 // CliMain is the plugin's CLI entrypoint (command:mcp dispatch — `charly mcp …`).
