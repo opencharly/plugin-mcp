@@ -24,7 +24,7 @@ boundary. Server and client share one `github.com/modelcontextprotocol/go-sdk` i
 plugin candy, so the wire format is identical and the `mcp:` check verb works against the
 server unchanged.
 
-The generated packages (`charly generate-packages`, the packaging section) ship
+The generated packages (`charly release-package`, the packaging section) ship
 **non-autostarting systemd units, system and user scope** (rendered to
 `/usr/lib/systemd/{system,user}/` by `sdk/packagekit`; deb/rpm/archlinux only). They are
 installed and never enabled: the operator starts the server on demand
