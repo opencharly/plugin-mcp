@@ -3,7 +3,7 @@
 ## Overview
 
 `charly mcp serve` runs the charly CLI as an MCP server. Every leaf command in the Kong
-CLI tree (`box.build`, `status`, `test.mcp.ping`, `config.setup`, `box.new.project`, …)
+CLI tree (`box.build`, `status`, `check.run`, `config.setup`, `box.new.project`, …)
 becomes a callable MCP tool. The catalog is generated from Kong struct tags by
 reflection, host-side, over the hidden `charly __cli-model` seam — one tool per leaf
 command, covering the build, test and deploy surface including the authoring verbs.
@@ -46,11 +46,11 @@ host seam: `charly __cli-model` (`charly/cli_model_cmd.go`), which emits charly'
 Kong command tree — the core CLI struct plus the builtin command-provider grammar — as an
 `sdk.CLIModel` JSON document on stdout. Core links no MCP SDK.
 
-1. **Reflection (host-side).** At startup `buildMcpServer(bin, readOnly, noDefaultRepo)`
+1. **Reflection (host-side).** At startup `buildMcpServer`
    fork/execs `charly __cli-model` (`fetchCLIModel`, deliberately with no project prefix —
    the model needs no project, so a cold-start network blip can never strip the prefix) and
    registers one tool per model leaf via `cliLeafToTool(leaf, destructive)`:
-   - **Name**: the dot-joined command path (`box.build`, `test.mcp.ping`, `config.setup`).
+   - **Name**: the dot-joined command path (`box.build`, `check.run`, `config.setup`).
    - **Description**: the leaf's help, with `[destructive: …]` appended for mutating tools.
    - **InputSchema**: built from the model's args (`argToSchema`) — positionals required,
      flags optional, `enum:` surfaced. **A non-empty `default` in the CLI model IS the
@@ -65,9 +65,9 @@ Kong command tree — the core CLI struct plus the builtin command-provider gram
    udev, alias, record, tmux, settings). Under `--read-only`, `buildMcpServer` skips
    registering the mutating tools rather than gating them at runtime. `box.fetch` (an idempotent additive
    cache prime) and `box.cat` (a read-only file read) stay registered.
-3. **Tool invocation — fork/exec.** `makeToolHandler(bin, prefix, leaf)` decodes the MCP
+3. **Tool invocation — fork/exec.** `makeToolHandler` decodes the MCP
    JSON arguments, rebuilds a `[]string` argv via `argvFromJSON` (booleans → bare flag,
-   slices → repeated `--flag=value`, positionals in model order), and `forkCharly` runs
+   slices → repeated `--flag=value`, positionals in model order), and `calls.run` runs
    `charly <prefix> <path> <args…>` as a subprocess; `assembleToolText` returns the
    subprocess's captured stdout as one `TextContent` (stderr travels with a failure). A failure becomes an `IsError: true` tool result, not
    an MCP-protocol error, so the caller sees the failure text.
@@ -81,6 +81,11 @@ Kong command tree — the core CLI struct plus the builtin command-provider gram
 5. **Transport.** `mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return
    server }, nil)` wraps the server for HTTP mode; `--stdio` runs the same server over the
    stdio transport.
+6. **Stopping.** The server stops when its stdio client disconnects, or on Ctrl-C or SIGTERM
+   in either mode. Every running tool call stops with it: `calls.stop` sends SIGTERM to the
+   command's process group, kills what is left after 10 seconds, and only then does the server
+   exit. Over HTTP a dropped connection stops nothing: the client may return to its session, so
+   the call runs to its end.
 
 ## Deployment: the `charly-mcp` layer
 

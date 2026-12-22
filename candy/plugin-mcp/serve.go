@@ -1,16 +1,17 @@
 package mcp
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
+	"os/signal"
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -22,7 +23,7 @@ import (
 // architectural change the externalization forces: the tool surface is built from the
 // host's CLI MODEL (fork/exec `charly __cli-model`, decoded into sdk.CLIModel) instead of
 // an in-process kong walk, and each tool call fork/execs `charly <cmd> <args>` instead of
-// re-entering kong in-process (captureAndRun → forkCharly). The host stamps CHARLY_BIN
+// re-entering kong in-process (captureAndRun → calls.run). The host stamps CHARLY_BIN
 // (charly/plugin_transport.go) with the very binary that spawned this plugin, so the model
 // fetch and every tool call drive the SAME charly.
 //
@@ -181,24 +182,29 @@ const projectFileName = "charly.yml"
 
 // runServe builds the MCP server from the host CLI model and runs the requested transport.
 // Invoked from cliMain (CLI mode), where the plugin IS the process (charly syscall.Exec'd it),
-// so its stdio/sockets are charly's inherited terminal streams. The ctx drives the stdio
-// transport (it returns on stdin EOF / cancel); the HTTP server is bound to the process
-// lifetime.
+// so its stdio/sockets are charly's inherited terminal streams. It serves until the stdio client
+// disconnects or the process is told to stop, and leaves no command of a tool call running.
 func runServe(ctx context.Context, c *McpServeCmd) error {
+	ctx, unnotify := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer unnotify()
+	running := newCalls(ctx)
+	defer running.stop()
 	bin, err := resolveCharlyBin()
 	if err != nil {
 		return fmt.Errorf("locate charly binary: %w", err)
 	}
-	server, count, err := buildMcpServer(bin, c.ReadOnly, c.NoDefaultRepo)
+	server, count, err := buildMcpServer(bin, running, c.ReadOnly, c.NoDefaultRepo)
 	if err != nil {
-		return err
+		return stopped(running.ctx, err)
 	}
 
 	if c.Stdio {
 		// The plugin runs in CLI mode (fork/exec'd by charly's command dispatch), so it owns
-		// charly's inherited stdin/stdout/TTY natively — the go-sdk stdio transport reads
-		// os.Stdin and writes os.Stdout directly, the editor/LLM integration path.
-		return server.Run(ctx, &mcp.StdioTransport{})
+		// charly's inherited stdin/stdout/TTY natively — the editor/LLM integration path.
+		return stopped(running.ctx, server.Run(running.ctx, &mcp.IOTransport{
+			Reader: hangUpReader{os.Stdin, running.cancel},
+			Writer: os.Stdout,
+		}))
 	}
 
 	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server {
@@ -207,7 +213,17 @@ func runServe(ctx context.Context, c *McpServeCmd) error {
 	mux := http.NewServeMux()
 	mux.Handle(c.Path, handler)
 	fmt.Fprintf(os.Stderr, "charly mcp: serving %d tools on http://%s%s\n", count, c.Listen, c.Path)
-	return http.ListenAndServe(c.Listen, mux)
+	listener := &http.Server{Addr: c.Listen, Handler: mux}
+	defer context.AfterFunc(running.ctx, func() { _ = listener.Close() })()
+	return stopped(running.ctx, listener.ListenAndServe())
+}
+
+// stopped drops the error a server returns because it was told to stop.
+func stopped(ctx context.Context, err error) error {
+	if ctx.Err() != nil {
+		return nil
+	}
+	return err
 }
 
 // resolveCharlyBin picks the charly binary every fork/exec drives: CHARLY_BIN (the host
@@ -250,12 +266,12 @@ func computeProjectPrefix(noDefaultRepo bool) []string {
 // buildMcpServer fetches the host CLI model and registers one tool per leaf. The
 // (possibly downgraded) project prefix is closed over by each tool handler. Returns the
 // server and the registered tool count for the startup banner.
-func buildMcpServer(bin string, readOnly, noDefaultRepo bool) (*mcp.Server, int, error) {
+func buildMcpServer(bin string, running *calls, readOnly, noDefaultRepo bool) (*mcp.Server, int, error) {
 	// __cli-model reflects the CORE CLI structure and needs NO project, so fetch it with no
 	// prefix — it always succeeds. A --repo default here would fetch the default repo at
 	// service startup and, if the pod's network is not ready yet, STICKILY downgrade the
 	// project prefix for EVERY tool (the box.list.boxes "no charly.yml in /workspace" failure).
-	model, err := fetchCLIModel(bin)
+	model, err := fetchCLIModel(running, bin)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -275,7 +291,7 @@ func buildMcpServer(bin string, readOnly, noDefaultRepo bool) (*mcp.Server, int,
 		if readOnly && destructive {
 			continue
 		}
-		server.AddTool(cliLeafToTool(leaf, destructive), makeToolHandler(bin, prefix, leaf))
+		server.AddTool(cliLeafToTool(leaf, destructive), makeToolHandler(bin, running, prefix, leaf))
 		count++
 	}
 	return server, count, nil
@@ -286,23 +302,13 @@ func buildMcpServer(bin string, readOnly, noDefaultRepo bool) (*mcp.Server, int,
 // (no repo fetch). The PROJECT prefix is applied separately, per tool call, by the tool
 // handlers (buildMcpServer's computeProjectPrefix), so a cold-start network blip can never
 // strip project access from every tool.
-func fetchCLIModel(bin string) (*spec.CLIModel, error) {
-	return runCLIModel(bin, nil)
-}
-
-// runCLIModel fork/execs the model emitter and decodes its stdout JSON.
-func runCLIModel(bin string, prefix []string) (*spec.CLIModel, error) {
-	argv := append(append([]string{}, prefix...), "__cli-model")
-	cmd := exec.Command(bin, argv...)
-	cmd.Env = childCharlyEnv() // P2: full environment — the child inherits CHARLY_PROJECT_DIR/REPO verbatim
-	var out, errBuf bytes.Buffer
-	cmd.Stdout = &out
-	cmd.Stderr = &errBuf
-	if err := cmd.Run(); err != nil {
-		return nil, fmt.Errorf("%s %s: %w (stderr: %s)", bin, strings.Join(argv, " "), err, strings.TrimSpace(errBuf.String()))
+func fetchCLIModel(running *calls, bin string) (*spec.CLIModel, error) {
+	stdout, stderr, err := running.run(running.ctx, bin, []string{"__cli-model"})
+	if err != nil {
+		return nil, fmt.Errorf("%s __cli-model: %w (stderr: %s)", bin, err, strings.TrimSpace(stderr))
 	}
 	var model spec.CLIModel
-	if err := json.Unmarshal(out.Bytes(), &model); err != nil {
+	if err := json.Unmarshal([]byte(stdout), &model); err != nil {
 		return nil, fmt.Errorf("decode cli-model JSON: %w", err)
 	}
 	return &model, nil
@@ -427,14 +433,14 @@ func argToSchema(a spec.CLIArg) map[string]any {
 
 // ---------------------------------------------------------------------------
 // Tool handler: JSON input → argv → fork/exec charly (ports argvFromJSON / flagToArgv /
-// scalarToString; captureAndRun → forkCharly).
+// scalarToString; captureAndRun → calls.run).
 // ---------------------------------------------------------------------------
 
 // makeToolHandler closes over the resolved binary, the project prefix, and the leaf model,
 // returning an MCP ToolHandler that reconstructs an argv and fork/execs charly. No global
 // stream mutex is needed (unlike the original's runMu): fork/exec captures each call's
 // stdout/stderr into private buffers, so concurrent tool calls never interleave.
-func makeToolHandler(bin string, prefix []string, leaf spec.CLILeaf) mcp.ToolHandler {
+func makeToolHandler(bin string, running *calls, prefix []string, leaf spec.CLILeaf) mcp.ToolHandler {
 	posByProp := map[string]spec.CLIArg{}
 	posOrder := make([]string, 0, len(leaf.Positionals))
 	for _, pos := range leaf.Positionals {
@@ -472,7 +478,7 @@ func makeToolHandler(bin string, prefix []string, leaf spec.CLILeaf) mcp.ToolHan
 		argv = append(argv, cmdTokens...)
 		argv = append(argv, cmdArgs...)
 
-		stdout, stderr, runErr := forkCharly(ctx, bin, argv)
+		stdout, stderr, runErr := running.run(ctx, bin, argv)
 
 		res := &mcp.CallToolResult{
 			Content: []mcp.Content{&mcp.TextContent{Text: assembleToolText(stdout, stderr, runErr)}},
@@ -600,30 +606,14 @@ func sortedKeys(m map[string]any) []string {
 	return keys
 }
 
-// forkCharly runs `charly <argv…>` and captures stdout/stderr/exit. It REPLACES the
-// original captureAndRun (in-process kctx.Run with os.Stdout redirection) — fork/exec
-// isolates every call's streams, so the whole os.Stdout/os.Stderr-capture-by-pointer
-// machinery (and its runMu serialization) is gone.
 // childCharlyEnv is the FULL environment — P2: the environment is authoritative, and no
 // CHARLY env var is ever stripped from a child. A child charly inherits every CHARLY_*
 // variable (CHARLY_PROJECT_DIR / CHARLY_PROJECT_REPO included): the user's environment IS
 // their intent, and the config resolution precedence (env → flag → --repo → cwd) already
 // makes the env win when set. The project prefix (computeProjectPrefix) applies only when
 // the environment expresses no project intent, so it can never fight an inherited env var.
-// Shared by forkCharly (tool calls) AND runCLIModel (the startup __cli-model fetch) — both
-// inherit the same full environment.
 func childCharlyEnv() []string {
 	return os.Environ()
-}
-
-func forkCharly(ctx context.Context, bin string, argv []string) (stdout, stderr string, err error) {
-	cmd := exec.CommandContext(ctx, bin, argv...)
-	cmd.Env = childCharlyEnv()
-	var outBuf, errBuf bytes.Buffer
-	cmd.Stdout = &outBuf
-	cmd.Stderr = &errBuf
-	err = cmd.Run()
-	return outBuf.String(), errBuf.String(), err
 }
 
 // assembleToolText composes the TextContent payload: stdout first, stderr as a labelled
