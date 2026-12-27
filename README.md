@@ -1,66 +1,90 @@
 # plugin-mcp
 
-Model Context Protocol, both directions, for OpenCharly — the declarative `mcp:`
-check verb (the MCP client) and `charly mcp` (the MCP server).
-
-The plugin is an out-of-tree Go module: charly fetches this repo at the pinned
-tag, go-builds the provider on the host, and serves it **out-of-process** over
-go-plugin gRPC via the plugin SDK. That keeps the
-`github.com/modelcontextprotocol/go-sdk` dependency out of charly's core
-`go.mod`, while `mcp:` authoring stays unchanged — the verb dispatches through
-the provider registry exactly like a built-in.
+The word `mcp`, for the Model Context Protocol in both directions. The check verb observes an MCP server, and core
+compares what it saw with what the check expects. The command `charly mcp serve` is an MCP server whose tools are
+charly's own commands.
 
 ## What it provides
 
-| Capability | Surface |
+- `verb:mcp` — takes one of three operations:
+
+| Operation | What the check sees |
 |---|---|
-| `verb:mcp` | the `mcp:` check verb — the MCP client. 7 methods: `ping`, `servers`, `list-tools`, `list-resources`, `list-prompts`, `call`, `read` |
-| `command:mcp` | `charly mcp serve` — the MCP server, exposing the charly CLI surface over Streamable HTTP or stdio |
+| `ping` | exit status 0 and the name and version of the server in `stdout`, or 1 when no MCP server answers |
+| `tool` | the names of the server's tools in `stdout`, one per line; with `name`, that tool alone, or exit status 1 when the server does not have it |
+| `call` | in `stdout`, the text that the tool named by `tool` answered, also when it calls its answer an error; then the exit status is 1 |
 
-`verb:mcp` is served over gRPC (the provider registry); `command:mcp` is served
-via the CLI fork/exec path, so it is declared for the CLI-grammar prescan but not
-advertised in `Describe`.
+Each takes `endpoint`, the name of the endpoint that the stack provides with `protocol: mcp`. `call` takes the input
+of the tool as `config`. A check that names no `exit_status` expects 0.
 
-The `mcp:` verb resolves the target server from the image's
-`ai.opencharly.mcp_provide` OCI label (or the check-env `mcp_provide`
-declarations) and maps it to a host-routable address — no MCP URL is ever typed
-by the user.
+- `subcommand:mcp` — the command `charly mcp serve`:
 
-## How to use it
+| Option | Default | What it does |
+|---|---|---|
+| `--listen` | `127.0.0.1:18765` | the address of the HTTP server; this machine alone reaches the default |
+| `--path` | `/mcp` | the path of its URL |
+| `--stdio` | off | speaks MCP on stdin and stdout instead, for a client that starts the server itself |
 
-Compose the plugin candy in a box or check bed's `candy:` list:
+## Check a server
 
-```yaml
-- '@github.com/opencharly/plugin-mcp/candy/plugin-mcp:<tag>'
-```
-
-Then author the verb in a plan:
+The candy that brings the server says where it answers, under a name that you choose:
 
 ```yaml
-- check: jupyter exposes its core notebook mcp tools
-  context: [deploy]
-  mcp: list-tools
-  stdout:
-    - contains: insert_cell
-    - contains: execute_cell
+provide:
+    endpoint: {toolkit: {port: 8811, protocol: mcp, path: /mcp}}
 ```
 
-The MCP-exclusive fields (`tool:`, `uri:`, `input:`, `mcp_name:`) live inside the
-`mcp:` map; the shared matchers (`stdout:`, `stderr:`, `exit_status:`) and
-`timeout:` stay siblings. Run a candy's baked steps with
-`charly check live <image> --filter mcp`.
+A check of that candy, or of a deployment that has it, uses the name:
 
-## Layout
+```yaml
+- check: the tool server answers
+  mcp: {ping: {endpoint: toolkit}}
+  retry: {until: 30s}
 
-- `candy/plugin-mcp/` — the plugin module: `plugin.go` (provider + meta),
-  `methods.go`, `resolve.go`, `command.go`, `serve.go`, `schema/mcp.cue` (the
-  self-contained `#McpInput`), `params/cue_types_gen.go`, and `cmd/serve/main.go`.
-- `charly.yml` — the root project manifest (`discover: candy`, `plugin:`).
-- `.github/workflows/tag-on-merge.yml` — the CalVer tag at every merge commit.
+- check: the server can read files
+  mcp: {tool: {endpoint: toolkit, name: read_file}}
 
-## Related
+- check: the filesystem tool answers a call
+  mcp: {call: {endpoint: toolkit, tool: read_file, config: {path: /etc/hostname}}}
+  stdout: {contains: web}
+```
 
-- Owning skill: `/charly-build:charly-mcp-cmd` — the `mcp:` check verb + `charly
-  mcp serve` reference.
-- `/charly-internals:plugin` — the plugin/provider model.
-- [`opencharly/charly`](https://github.com/opencharly/charly) — the charly CLI.
+- `call` really runs the tool, so name one that only reads: a check changes nothing.
+- A server that does not answer is a result too: `stderr` says why, and `retry` waits for it. It has 3 seconds to
+  start the session, which is charly's time for one connection.
+- A tool that is slower than the `timeout` of the check ends the check.
+- The server is reached over Streamable HTTP, at the port and path of its endpoint.
+
+## Offer charly to an agent
+
+```console
+$ charly mcp serve
+charly's commands are tools at http://127.0.0.1:18765/mcp
+```
+
+An agent that starts its servers itself takes the command `charly mcp serve --stdio`, or
+`charly -C /srv/shop mcp serve --stdio` for the project in `/srv/shop`.
+
+- Each command of charly is a tool, except `mcp` itself. A server that is started in a project also has the commands
+  of that project's plugins. It reads them once, so restart it after you add a plugin.
+- The name of a tool is the command as you type it, with an underscore for each space: `charly shop sync`, a command
+  of your project's own plugin, is the tool `shop_sync`. Its input has the arguments by name.
+- A plugin that reads its words itself, such as `box`, has one tool. Its input is the list `args`: `[new, project, shop]`
+  is `charly box new project shop`.
+- A tool answers with everything the command wrote. `charly --format json mcp serve` asks each command for JSON.
+- A command that a tool started is stopped when the agent cancels its request, when the client on stdio leaves and
+  when the server ends.
+- **Whoever reaches the server can run every command, and it asks for no password.** A tool that changes a deployment
+  is marked destructive, which is a hint for the agent and no protection. At the default address, every user and
+  program of this machine reaches it; a web page in a browser does not. Listen on another address only inside a
+  container or a virtual machine that you can throw away.
+
+Full reference: https://opencharly.ai/reference/plugin/github-com-opencharly-plugin-mcp/plugin-mcp/
+
+## OpenCharly
+
+**The hive coding tool for you and your agents.**
+
+- Documentation: https://opencharly.ai
+- Development happens in the [opencharly/opencharly](https://github.com/opencharly/opencharly) umbrella: its README is the development setup, its `AGENTS.md` is the rulebook.
+- Issues: file them in this repository, through the org issue form.

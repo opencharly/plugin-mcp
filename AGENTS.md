@@ -1,56 +1,38 @@
-# AGENTS.md — plugin-mcp
+# plugin-mcp — agent rules
 
-Standalone out-of-tree plugin repo serving two MCP capabilities (`verb:mcp` +
-`command:mcp`). The plugin is a Go module at `candy/plugin-mcp/` (module path
-`github.com/opencharly/plugin-mcp/candy/plugin-mcp`); the root `charly.yml`
-declares `discover: candy`, so the repo is a project and
-its candy is scanned, and in `plugin:` the plugins its documents use.
+> The org rulebook is the umbrella [`AGENTS.md`](https://github.com/opencharly/opencharly/blob/main/AGENTS.md)
+> (opencharly/opencharly). It governs this repo. This file adds the rules only this repo has; read
+> the org rulebook first. The D-numbers are rows of the umbrella's
+> [`DESIGN.md`](https://github.com/opencharly/opencharly/blob/main/DESIGN.md).
 
-Canonical files:
+## C0 for this repo
 
-- `candy/plugin-mcp/charly.yml` — the `plugin-mcp:` candy entity (`plugin:`
-  block, `plan:` checks).
-- `candy/plugin-mcp/` — the Go source: `plugin.go`, `provider.go`, `methods.go`,
-  `resolve.go`, `command.go`, `serve.go`, `schema/mcp.cue`,
-  `params/cue_types_gen.go`, `cmd/serve/main.go`.
-- `.github/workflows/tag-on-merge.yml` — the CalVer tag at every merge commit.
-- `README.md` — user overview only; never agent guidance.
+- `/charly-internals:plugin` — before any change to the verb, the command or the manifest.
+- `/charly-internals:go` — before any change to Go code or to `schema/mcp.cue`.
+- `/charly-check:check` — before a check is written or run.
 
-## Load these skills first (C0)
+## The tools are what core reports
 
-- `/charly-internals:plugin` — the plugin authoring reference: the `plugin:`
-  block, the unified Provider model, the per-plugin CUE-schema contract,
-  placement. Load before touching any provider or schema.
-- `/charly-build:charly-mcp-cmd` — the `mcp:` check verb (client) + `charly mcp
-  serve` (server) reference, the plugin's user-facing surface. Load before
-  changing a verb method or the served CLI grammar.
-- `/charly-check:check` — the declarative check-step surface the `mcp:` verb is
-  authored through.
-- `/charly-internals:git-workflow` — before any git/PR action.
+*Enforces: C4 (D-PROTO-25).* **When:** a tool of `charly mcp serve` lacks something or says it wrong. **Do:** change the
+definition of that command in its own plugin. This repository has no list of commands, and it never runs the charly
+binary. **Done when:** `serve.go` names no command but `mcp`.
 
-## Build / validate / test
+## No command outlives who asked for it
 
-- `go build ./...` in `candy/plugin-mcp/` — compile the plugin module.
-- `go test ./...` in `candy/plugin-mcp/` — the plugin's Go tests.
-- `charly box validate` at the repo root — the structural check (the candy +
-  `plugin:` block, CUE schema).
-- The merge gate is the **org-wide** `charly/pr-validator` (required check
-  `validate / validate`, defined in `opencharly/.github`); this repo has **no**
-  per-repo candy gate.
-- The live witness is an MCP-providing pod bed whose check composes this
-  plugin (e.g. jupyter / chrome-devtools-mcp) plus the `charly-mcp` candy that
-  runs `charly mcp serve`.
+*Enforces: C8 (D-PROTO-8).* **When:** you change how the server or a call ends. **Do:** end the command with the
+request, with the client on stdio and with the server. **Done when:** `TestNoCommandOutlivesWhoAskedForIt` passes.
 
-## Modify this repo
+## The gate
 
-- Edit the `plugin-mcp:` candy entity, the Go source, and `schema/mcp.cue`
-  **together** — the schema is the single source for the verb's `params/` struct,
-  so a method change not mirrored in the schema desyncs the generated types.
-- Keep the provider surface (the verbs/commands it contributes) in step with the
-  README, which describes it from the actual `plugin:` entity.
+Before a push, run the commands of every class the change has, in this repository's root:
 
-## Landing
+| Change class | Command |
+|---|---|
+| `schema/mcp.cue` | `go test ./params -update` first: it generates `params/cue_types_gen.go` again |
+| Go code or the schema | `go vet ./...`, `golangci-lint run ./...`, `go test -race ./...` |
+| A `charly.yml` | `charly box validate` |
 
-Load `/charly-internals:git-workflow` before any git/PR action; it owns the
-landing mechanics. The authoritative rulebook is the umbrella `AGENTS.md` in
-`opencharly/opencharly` and `charly/AGENTS.md` in the charly repo.
+## Where things are documented
+
+- `README.md` — what the verb and the command do and how to use them.
+- `schema/mcp.cue` — the input the verb takes and the arguments of the command.
