@@ -53,13 +53,16 @@ func serve(ctx context.Context, c sdk.Command, asked params.McpServeArgument) er
 		return err
 	}
 	tools := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return offered }, nil)
-	web := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	// A page of another origin that a browser on this machine has open is refused. The handler of the tools refuses the
+	// host that such a page can give the loopback address by itself.
+	own := http.NewCrossOriginProtection()
+	web := &http.Server{Handler: own.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != string(asked.Path) { // not a pattern of ServeMux, which panics on some paths
 			http.NotFound(w, r)
 			return
 		}
 		tools.ServeHTTP(w, r)
-	}), BaseContext: func(net.Listener) context.Context { return ctx }}
+	})), BaseContext: func(net.Listener) context.Context { return ctx }}
 	defer context.AfterFunc(ctx, func() { _ = web.Close() })()
 	at := url.URL{Scheme: "http", Host: listener.Addr().String(), Path: string(asked.Path)}
 	if _, err := fmt.Fprintf(c.Stderr, "charly's commands are tools at %s\n", &at); err != nil {

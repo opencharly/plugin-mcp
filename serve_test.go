@@ -281,6 +281,45 @@ func TestThePathOfTheServerIsNoPattern(t *testing.T) {
 	}
 }
 
+// TestAPageInABrowserReachesNoTool: the server has no password, so a page of another origin gets no answer, neither
+// under its own origin nor under a name of its own for the loopback address.
+func TestAPageInABrowserReachesNoTool(t *testing.T) {
+	command := terminal(t, plugintest.Start(t, "./cmd/serve", core{}), `{"stdio":false,"listen":"127.0.0.1:0","path":"/mcp"}`)
+	line, err := command.stderr.ReadString('\n')
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, at, _ := strings.Cut(strings.TrimSpace(line), " at ")
+	const hello = `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"0"}}}`
+	for who, c := range map[string]struct {
+		host, origin string
+		want         int
+	}{
+		"an agent":                       {"", "", http.StatusOK},
+		"a page of another origin":       {"", "http://evil.example", http.StatusForbidden},
+		"a page whose name is this host": {"evil.example", "http://evil.example", http.StatusForbidden},
+	} {
+		request, err := http.NewRequestWithContext(t.Context(), http.MethodPost, at, strings.NewReader(hello))
+		if err != nil {
+			t.Fatal(err)
+		}
+		request.Host = c.host
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set("Accept", "application/json, text/event-stream")
+		if c.origin != "" {
+			request.Header.Set("Origin", c.origin)
+		}
+		answer, err := http.DefaultClient.Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = answer.Body.Close()
+		if answer.StatusCode != c.want {
+			t.Errorf("%s is answered %s, want %d", who, answer.Status, c.want)
+		}
+	}
+}
+
 func TestAnAddressInUseIsAnError(t *testing.T) {
 	plugin := plugintest.Start(t, "./cmd/serve", core{})
 	first := terminal(t, plugin, `{"stdio":false,"listen":"127.0.0.1:0","path":"/mcp"}`)

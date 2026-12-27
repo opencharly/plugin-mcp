@@ -73,7 +73,8 @@ An agent that starts its servers itself takes the command `charly mcp serve --st
 - A command that a tool started is stopped when the agent cancels its request, when the client on stdio leaves and
   when the server ends.
 - **Whoever reaches the server can run every command, and it asks for no password.** A tool that changes a deployment
-  is marked destructive, which is a hint for the agent and no protection. Listen on another address only inside a
+  is marked destructive, which is a hint for the agent and no protection. At the default address, every user and
+  program of this machine reaches it; a web page in a browser does not. Listen on another address only inside a
   container or a virtual machine that you can throw away.
 
 Full reference: https://opencharly.ai/reference/plugin/github-com-opencharly-plugin-mcp/plugin-mcp/
