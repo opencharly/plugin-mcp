@@ -23,6 +23,7 @@ import (
 const reports = `{"command":[
  {"word":"box","path":"new project","summary":"Boxes.","description":"Make a project.","argument":{"type":"object","properties":{"name":{"type":"string"}},"required":["name"],"additionalProperties":false},"deadline":"1m","mutates":false},
  {"word":"mcp","path":"serve","summary":"This.","description":"This.","argument":{"type":"object"},"deadline":"1m","mutates":false},
+ {"word":"mcp","namespace":"new-strata","summary":"Theirs.","description":"Theirs.","argument":{"type":"object"},"deadline":"1m","mutates":false},
  {"word":"stop","summary":"Stop a deployment.","description":"Stop a deployment.","argument":{"type":"object"},"deadline":"1m","mutates":true},
  {"word":"new_strata","path":"status","summary":"Look.","description":"Look.","argument":{"type":"object"},"deadline":"1m","mutates":true},
  {"word":"status","namespace":"new-strata","summary":"Wait.","description":"Wait.","argument":{"type":"object"},"deadline":"1m","mutates":false}]}`
@@ -30,10 +31,14 @@ const reports = `{"command":[
 // core has the commands of reports. `new-strata.status` runs until its call ends, and then says so on ended.
 type core struct {
 	pb.UnimplementedCharlyServer
+	refusal        string // of get, or none
 	started, ended chan string
 }
 
-func (core) Get(_ context.Context, in *pb.GetInput) (*pb.GetOutput, error) {
+func (c core) Get(_ context.Context, in *pb.GetInput) (*pb.GetOutput, error) {
+	if c.refusal != "" {
+		return nil, callerror.Errorf("denied", "%s", c.refusal)
+	}
 	if string(in.GetGet()) != `{"command":{}}` {
 		return nil, callerror.Errorf("invalid", "get %s", in.GetGet())
 	}
@@ -194,7 +199,7 @@ func TestTheCommandsOfCharlyAreTools(t *testing.T) {
 				}
 				tools = append(tools, fmt.Sprintf("%s %t %q", tool.Name, tool.Annotations != nil && *tool.Annotations.DestructiveHint, tool.Description))
 			}
-			want := `box_new_project false "Boxes.\n\nMake a project." new-strata.status false "Wait." new-strata_status true "Look." stop true "Stop a deployment."`
+			want := `box_new_project false "Boxes.\n\nMake a project." new-strata.mcp false "Theirs." new-strata.status false "Wait." new-strata_status true "Look." stop true "Stop a deployment."`
 			if got := strings.Join(tools, " "); got != want {
 				t.Errorf("the tools are\n%s, want\n%s", got, want)
 			}
@@ -317,6 +322,22 @@ func TestAPageInABrowserReachesNoTool(t *testing.T) {
 		if answer.StatusCode != c.want {
 			t.Errorf("%s is answered %s, want %d", who, answer.Status, c.want)
 		}
+	}
+}
+
+func TestArgumentsThatAreNoObjectStartNoCommand(t *testing.T) {
+	client, _ := started(t, core{}, true)
+	answer, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: "box_new_project", Arguments: []string{"shop"}})
+	if err == nil {
+		t.Errorf("the tool answers %+v", answer)
+	}
+}
+
+func TestAServerWithoutCommandsIsAnError(t *testing.T) {
+	command := terminal(t, plugintest.Start(t, "./cmd/serve", core{refusal: "no store here"}), `{"stdio":true,"listen":"127.0.0.1:0","path":"/mcp"}`)
+	said, _ := io.ReadAll(command.stderr)
+	if got := within(t, "the server", command.exit); got != "1" || !strings.Contains(string(said), "no store here") {
+		t.Errorf("it ended with %s and says %q", got, said)
 	}
 }
 

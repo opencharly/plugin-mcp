@@ -45,16 +45,14 @@ func NewServer() pb.CharlyServer {
 }
 
 func observe(ctx context.Context, check *sdk.VerbCheck, in params.McpCheck) (spec.CheckOutput, error) {
-	for operation, input := range in {
-		look, known := operations[operation]
-		if !known {
-			break
-		}
-		// Each operation takes an endpoint, and `call` a tool and its input: the schema refuses any other field.
-		var asked struct {
-			params.McpCheckCall
-			Name string `json:"name"`
-		}
+	var look operation
+	// Each operation takes an endpoint, and `call` a tool and its input: the schema refuses any other field.
+	var asked struct {
+		params.McpCheckCall
+		Name string `json:"name"`
+	}
+	for word, input := range in { // one of the operations, as the schema has it
+		look = operations[word]
 		raw, err := json.Marshal(input)
 		if err == nil {
 			err = json.Unmarshal(raw, &asked)
@@ -62,29 +60,26 @@ func observe(ctx context.Context, check *sdk.VerbCheck, in params.McpCheck) (spe
 		if err != nil {
 			return spec.CheckOutput{}, callerror.Errorf("invalid", "the input of mcp: %s", err)
 		}
-		if asked.Name != "" {
-			asked.Tool = spec.Text(asked.Name)
-		}
-		address, err := reach(ctx, check, asked.Endpoint)
-		if err != nil {
-			return spec.CheckOutput{}, err
-		}
-		out, err := visit(ctx, address, check.DialTimeout(), func(server *mcp.ClientSession) (spec.CheckOutput, error) {
-			return look(ctx, server, asked.McpCheckCall)
-		})
-		switch {
-		case err == nil:
-			return out, nil
-		case ctx.Err() != nil: // a check whose time is over saw nothing
-			return spec.CheckOutput{}, ctx.Err()
-		}
-		// A server that does not answer is a result, so that `retry` waits for it.
+	}
+	if asked.Name != "" {
+		asked.Tool = spec.Text(asked.Name)
+	}
+	address, err := reach(ctx, check, asked.Endpoint)
+	if err != nil {
+		return spec.CheckOutput{}, err
+	}
+	out, err := visit(ctx, address, check.DialTimeout(), func(server *mcp.ClientSession) (spec.CheckOutput, error) {
+		return look(ctx, server, asked.McpCheckCall)
+	})
+	if err != nil { // a server that does not answer is a result, so that `retry` waits for it
 		return spec.CheckOutput{ExitStatus: 1, Stderr: err.Error() + "\n"}, nil
 	}
-	return spec.CheckOutput{}, callerror.Errorf("invalid", "mcp takes the operation ping, tool or call")
+	return out, nil
 }
 
-var operations = map[string]func(context.Context, *mcp.ClientSession, params.McpCheckCall) (spec.CheckOutput, error){
+type operation = func(context.Context, *mcp.ClientSession, params.McpCheckCall) (spec.CheckOutput, error)
+
+var operations = map[string]operation{
 	"ping": ping,
 	"tool": tool,
 	"call": call,

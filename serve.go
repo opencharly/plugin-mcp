@@ -42,11 +42,7 @@ func serve(ctx context.Context, c sdk.Command, asked params.McpServeArgument) er
 		return err
 	}
 	if asked.Stdio {
-		err := offered.Run(ctx, &mcp.IOTransport{Reader: io.NopCloser(c.Stdin), Writer: unclosed{c.Stdout}})
-		if ctx.Err() != nil {
-			return nil // core ended the call
-		}
-		return err
+		return offered.Run(ctx, &mcp.IOTransport{Reader: io.NopCloser(c.Stdin), Writer: unclosed{c.Stdout}})
 	}
 	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", string(asked.Listen))
 	if err != nil {
@@ -98,7 +94,7 @@ func offer(ctx context.Context, core *sdk.Executor, c sdk.Command) (*mcp.Server,
 	return offered, nil
 }
 
-// toolName is the command as it is typed, with an underscore for each space: `box_new_project`. What is typed has no
+// toolName is the command as it is typed, with an underscore for each space: `shop_sync`. What is typed has no
 // underscore, so no two commands have one name.
 func toolName(command spec.CommandReport) string {
 	typed := strings.ReplaceAll(key(command), "_", "-")

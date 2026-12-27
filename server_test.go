@@ -159,6 +159,8 @@ func TestTheServerSeesItsOwnHost(t *testing.T) {
 func TestThePluginAnswersAnErrorWhenNothingWasObserved(t *testing.T) {
 	plugin := plugintest.Start(t, "./cmd/serve", plugintest.NewVenue("venue shell does not serve forward"))
 	ping := object{"ping": object{"endpoint": "toolkit"}}
+	udp := at(t, "127.0.0.1:1", "mcp")
+	udp["endpoint"].(object)["toolkit"].(object)["transport"] = "udp"
 	for name, c := range map[string]struct {
 		verb  string
 		input object
@@ -168,6 +170,7 @@ func TestThePluginAnswersAnErrorWhenNothingWasObserved(t *testing.T) {
 		"no forward":        {"mcp", ping, at(t, "127.0.0.1:1", "mcp"), "denied: "},
 		"no such endpoint":  {"mcp", ping, nil, "invalid: "},
 		"an http endpoint":  {"mcp", ping, at(t, "127.0.0.1:1", "http"), "invalid: the endpoint \"toolkit\""},
+		"a udp endpoint":    {"mcp", ping, udp, "invalid: the endpoint \"toolkit\""},
 		"another verb":      {"other", ping, at(t, "127.0.0.1:1", "mcp"), "invalid: "},
 		"another operation": {"mcp", object{"servers": object{}}, at(t, "127.0.0.1:1", "mcp"), "invalid: check input: #McpCheck: "},
 	} {

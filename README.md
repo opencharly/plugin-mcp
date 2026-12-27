@@ -67,8 +67,10 @@ An agent that starts its servers itself takes the command `charly mcp serve --st
 
 - Each command of charly is a tool, except `mcp` itself. A server that is started in a project also has the commands
   of that project's plugins. It reads them once, so restart it after you add a plugin.
-- The name of a tool is the command as you type it, with an underscore for each space, such as `box_new_project`. Its
-  input has the arguments by name.
+- The name of a tool is the command as you type it, with an underscore for each space: `charly shop sync`, a command
+  of your project's own plugin, is the tool `shop_sync`. Its input has the arguments by name.
+- A plugin that reads its words itself, such as `box`, has one tool. Its input is the list `args`: `[new, project, shop]`
+  is `charly box new project shop`.
 - A tool answers with everything the command wrote. `charly --format json mcp serve` asks each command for JSON.
 - A command that a tool started is stopped when the agent cancels its request, when the client on stdio leaves and
   when the server ends.
