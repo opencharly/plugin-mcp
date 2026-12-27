@@ -188,6 +188,14 @@ func started(t *testing.T, host core, stdio bool) (*mcp.ClientSession, typed) {
 	return connect(t, &mcp.StreamableClientTransport{Endpoint: url, DisableStandaloneSSE: true}), command
 }
 
+// hint is what the server says about a tool: that it is destructive or not, or nothing.
+func hint(tool *mcp.Tool) string {
+	if tool.Annotations == nil {
+		return "-"
+	}
+	return fmt.Sprint(*tool.Annotations.DestructiveHint)
+}
+
 func TestTheCommandsOfCharlyAreTools(t *testing.T) {
 	for name, stdio := range map[string]bool{"stdio": true, "http": false} {
 		t.Run(name, func(t *testing.T) {
@@ -197,9 +205,9 @@ func TestTheCommandsOfCharlyAreTools(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				tools = append(tools, fmt.Sprintf("%s %t %q", tool.Name, tool.Annotations != nil && *tool.Annotations.DestructiveHint, tool.Description))
+				tools = append(tools, fmt.Sprintf("%s %s %q", tool.Name, hint(tool), tool.Description))
 			}
-			want := `box_new_project false "Boxes.\n\nMake a project." new-strata.mcp false "Theirs." new-strata.status false "Wait." new-strata_status true "Look." stop true "Stop a deployment."`
+			want := `box_new_project - "Boxes.\n\nMake a project." new-strata.mcp - "Theirs." new-strata.status - "Wait." new-strata_status true "Look." stop true "Stop a deployment."`
 			if got := strings.Join(tools, " "); got != want {
 				t.Errorf("the tools are\n%s, want\n%s", got, want)
 			}
@@ -322,6 +330,31 @@ func TestAPageInABrowserReachesNoTool(t *testing.T) {
 		if answer.StatusCode != c.want {
 			t.Errorf("%s is answered %s, want %d", who, answer.Status, c.want)
 		}
+	}
+}
+
+// TestACallMayLeaveTheArgumentsOut: the client of go-sdk always sends them, and another need not.
+func TestACallMayLeaveTheArgumentsOut(t *testing.T) {
+	command := terminal(t, plugintest.Start(t, "./cmd/serve", core{}), `{"stdio":true,"listen":"127.0.0.1:0","path":"/mcp"}`)
+	for _, message := range []string{
+		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"0"}}}`,
+		`{"jsonrpc":"2.0","method":"notifications/initialized"}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"new-strata_status"}}`,
+	} {
+		if _, err := io.WriteString(command.stdin, message+"\n"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var answer string
+	for range 2 {
+		line, err := command.stdout.ReadString('\n')
+		if err != nil {
+			t.Fatal(err)
+		}
+		answer = line
+	}
+	if !strings.Contains(answer, `subcommand:new_strata`) || strings.Contains(answer, `"isError":true`) {
+		t.Errorf("the tool answers %s", answer)
 	}
 }
 

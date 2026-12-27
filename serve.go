@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -61,13 +60,8 @@ func serve(ctx context.Context, c sdk.Command, asked params.McpServeArgument) er
 	})), BaseContext: func(net.Listener) context.Context { return ctx }}
 	defer context.AfterFunc(ctx, func() { _ = web.Close() })()
 	at := url.URL{Scheme: "http", Host: listener.Addr().String(), Path: string(asked.Path)}
-	if _, err := fmt.Fprintf(c.Stderr, "charly's commands are tools at %s\n", &at); err != nil {
-		return errors.Join(err, listener.Close())
-	}
-	if err := web.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
-		return err
-	}
-	return nil
+	_, _ = fmt.Fprintf(c.Stderr, "charly's commands are tools at %s\n", &at) // it fails only with the call, which ends the server
+	return web.Serve(listener)
 }
 
 // offer is a server with a tool for each command of the call but those of this word.

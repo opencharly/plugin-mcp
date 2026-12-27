@@ -10,7 +10,6 @@ package mcp
 import (
 	"context"
 	"embed"
-	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
@@ -44,45 +43,33 @@ func NewServer() pb.CharlyServer {
 	return server{sdk.NewMeta(describe), sdk.NewVerbRow(schema, "schema", "mcp", observe)}
 }
 
-func observe(ctx context.Context, check *sdk.VerbCheck, in params.McpCheck) (spec.CheckOutput, error) {
-	var look operation
-	// Each operation takes an endpoint, and `call` a tool and its input: the schema refuses any other field.
-	var asked struct {
-		params.McpCheckCall
-		Name string `json:"name"`
+// looks is what a check writes under `mcp`, #McpCheck: the schema lets through one of them, and no other.
+type looks struct {
+	Ping *params.McpCheckEndpoint `json:"ping"`
+	Tool *params.McpCheckTool     `json:"tool"`
+	Call *params.McpCheckCall     `json:"call"`
+}
+
+func observe(ctx context.Context, check *sdk.VerbCheck, in looks) (spec.CheckOutput, error) {
+	var endpoint spec.Name
+	var look func(context.Context, *mcp.ClientSession) (spec.CheckOutput, error)
+	switch {
+	case in.Ping != nil:
+		endpoint, look = in.Ping.Endpoint, ping
+	case in.Tool != nil:
+		endpoint, look = in.Tool.Endpoint, in.tool
+	default:
+		endpoint, look = in.Call.Endpoint, in.call
 	}
-	for word, input := range in { // one of the operations, as the schema has it
-		look = operations[word]
-		raw, err := json.Marshal(input)
-		if err == nil {
-			err = json.Unmarshal(raw, &asked)
-		}
-		if err != nil {
-			return spec.CheckOutput{}, callerror.Errorf("invalid", "the input of mcp: %s", err)
-		}
-	}
-	if asked.Name != "" {
-		asked.Tool = spec.Text(asked.Name)
-	}
-	address, err := reach(ctx, check, asked.Endpoint)
+	at, err := reach(ctx, check, endpoint)
 	if err != nil {
 		return spec.CheckOutput{}, err
 	}
-	out, err := visit(ctx, address, check.DialTimeout(), func(server *mcp.ClientSession) (spec.CheckOutput, error) {
-		return look(ctx, server, asked.McpCheckCall)
-	})
+	out, err := visit(ctx, at, check.DialTimeout(), look)
 	if err != nil { // a server that does not answer is a result, so that `retry` waits for it
 		return spec.CheckOutput{ExitStatus: 1, Stderr: err.Error() + "\n"}, nil
 	}
 	return out, nil
-}
-
-type operation = func(context.Context, *mcp.ClientSession, params.McpCheckCall) (spec.CheckOutput, error)
-
-var operations = map[string]operation{
-	"ping": ping,
-	"tool": tool,
-	"call": call,
 }
 
 // place is an endpoint for this process: its URL here, and the host and port that a program in the venue asks for.
@@ -118,7 +105,7 @@ func (a asking) RoundTrip(r *http.Request) (*http.Response, error) {
 
 // visit has one session with the server, which ends with the look. A server that has not started the session after
 // wait does not answer.
-func visit(ctx context.Context, at place, wait time.Duration, look func(*mcp.ClientSession) (spec.CheckOutput, error)) (spec.CheckOutput, error) {
+func visit(ctx context.Context, at place, wait time.Duration, look func(context.Context, *mcp.ClientSession) (spec.CheckOutput, error)) (spec.CheckOutput, error) {
 	ctx, end := context.WithCancelCause(ctx)
 	defer end(nil)
 	late := time.AfterFunc(wait, func() { end(fmt.Errorf("no MCP server answered in %s", wait)) })
@@ -136,13 +123,13 @@ func visit(ctx context.Context, at place, wait time.Duration, look func(*mcp.Cli
 	if err != nil {
 		return spec.CheckOutput{}, err
 	}
-	out, err := look(server)
+	out, err := look(ctx, server)
 	_ = server.Close() // what was seen stands, whatever the server makes of the farewell
 	return out, err
 }
 
 // ping puts the name and the version of the server in stdout.
-func ping(ctx context.Context, server *mcp.ClientSession, _ params.McpCheckCall) (spec.CheckOutput, error) {
+func ping(ctx context.Context, server *mcp.ClientSession) (spec.CheckOutput, error) {
 	if err := server.Ping(ctx, nil); err != nil {
 		return spec.CheckOutput{}, err
 	}
@@ -151,38 +138,31 @@ func ping(ctx context.Context, server *mcp.ClientSession, _ params.McpCheckCall)
 }
 
 // tool puts the names of the server's tools in stdout, one per line, or the one that is asked for.
-func tool(ctx context.Context, server *mcp.ClientSession, asked params.McpCheckCall) (spec.CheckOutput, error) {
+func (in looks) tool(ctx context.Context, server *mcp.ClientSession) (spec.CheckOutput, error) {
+	asked := string(in.Tool.Name)
 	var names strings.Builder
 	for t, err := range server.Tools(ctx, nil) {
 		if err != nil {
 			return spec.CheckOutput{}, err
 		}
-		if asked.Tool == "" || t.Name == string(asked.Tool) {
+		if asked == "" || t.Name == asked {
 			names.WriteString(t.Name + "\n")
 		}
 	}
-	if asked.Tool != "" && names.Len() == 0 {
-		return spec.CheckOutput{}, fmt.Errorf("the server has no tool %s", asked.Tool)
+	if asked != "" && names.Len() == 0 {
+		return spec.CheckOutput{}, fmt.Errorf("the server has no tool %s", asked)
 	}
 	return spec.CheckOutput{Stdout: names.String()}, nil
 }
 
-// call puts the text of the tool's answer in stdout and the whole answer in observed. An answer the tool
-// itself calls an error has exit status 1.
-func call(ctx context.Context, server *mcp.ClientSession, asked params.McpCheckCall) (spec.CheckOutput, error) {
-	config := asked.Config
-	if config == nil {
-		config = spec.Opaque{}
+// call puts the text of the tool's answer in stdout and the answer itself in observed. An answer the tool itself
+// calls an error has exit status 1.
+func (in looks) call(ctx context.Context, server *mcp.ClientSession) (spec.CheckOutput, error) {
+	input := in.Call.Config
+	if input == nil {
+		input = spec.Opaque{}
 	}
-	answer, err := server.CallTool(ctx, &mcp.CallToolParams{Name: string(asked.Tool), Arguments: config})
-	if err != nil {
-		return spec.CheckOutput{}, err
-	}
-	out := spec.CheckOutput{Observed: spec.Opaque{}}
-	raw, err := json.Marshal(answer)
-	if err == nil {
-		err = json.Unmarshal(raw, &out.Observed)
-	}
+	answer, err := server.CallTool(ctx, &mcp.CallToolParams{Name: string(in.Call.Tool), Arguments: input})
 	if err != nil {
 		return spec.CheckOutput{}, err
 	}
@@ -192,7 +172,9 @@ func call(ctx context.Context, server *mcp.ClientSession, asked params.McpCheckC
 			said.WriteString(strings.TrimSuffix(text.Text, "\n") + "\n")
 		}
 	}
-	out.Stdout = said.String()
+	out := spec.CheckOutput{Stdout: said.String(), Observed: spec.Opaque{
+		"content": answer.Content, "structuredContent": answer.StructuredContent, "isError": answer.IsError,
+	}}
 	if answer.IsError {
 		out.ExitStatus = 1
 	}
