@@ -254,7 +254,7 @@ func TestTheCommandsOfCharlyAreTools(t *testing.T) {
 	}
 }
 
-// TestADirectoryIsAPath: a directory that is no text is refused, and the command is not started in another one.
+// TestADirectoryIsAPath: a directory that is no text is refused.
 func TestADirectoryIsAPath(t *testing.T) {
 	client, _ := started(t, core{}, true)
 	_, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: "stop", Arguments: map[string]any{"in_directory": 7}})
