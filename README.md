@@ -69,6 +69,14 @@ An agent that starts its servers itself takes the command `charly mcp serve --st
   of that project's plugins. It reads them once, so restart it after you add a plugin.
 - The name of a tool is the command as you type it, with an underscore for each space: `charly shop sync`, a command
   of your project's own plugin, is the tool `shop_sync`. Its input has the arguments by name.
+- Each tool also takes `in_directory`, the directory its command runs in. For a second project in `/srv/other`, give
+  `/srv/other`. A relative path starts at the directory of the server, and without `in_directory` the command runs
+  there. If a command has an argument named `in_directory` itself, the input is that argument, and the command always
+  runs in the directory of the server.
+- A server has no tool for a command that only a plugin of that second project has. Start a second server for it, with
+  `charly -C /srv/other mcp serve --stdio`.
+- For a project on another machine, the agent takes the command `charly --host you@machine -C /srv/shop mcp serve
+  --stdio`. The server then runs on that machine, in its `/srv/shop`, or without `-C` in your home directory there.
 - A plugin that reads its words itself, such as `box`, has one tool. Its input is the list `args`: `[new, project, shop]`
   is `charly box new project shop`.
 - A tool answers with everything the command wrote. `charly --format json mcp serve` asks each command for JSON.

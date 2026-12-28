@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -79,13 +81,39 @@ func offer(ctx context.Context, core *sdk.Executor, c sdk.Command) (*mcp.Server,
 		if command.Summary != says { // a word that is one command has one text (D-PROTO-25)
 			says = command.Summary + "\n\n" + says
 		}
-		tool := &mcp.Tool{Name: toolName(command), Description: string(says), InputSchema: command.Argument}
+		handler := start(ctx, core, c, command) // before input, which adds to the arguments of the command
+		tool := &mcp.Tool{Name: toolName(command), Description: string(says), InputSchema: input(command.Argument)}
 		if command.Mutates { // of any other command core only says that it changes no deployment
 			tool.Annotations = &mcp.ToolAnnotations{DestructiveHint: &command.Mutates}
 		}
-		offered.AddTool(tool, start(ctx, core, c, command))
+		offered.AddTool(tool, handler)
 	}
 	return offered, nil
+}
+
+// inDirectory is the input of a tool that says where its command runs.
+const inDirectory = "in_directory"
+
+// hasOwnDirectory reports whether the command has an argument by the name inDirectory. Then the input is that
+// argument, and the command always runs in the directory of the server.
+func hasOwnDirectory(command spec.CommandReport) bool {
+	own, _ := command.Argument["properties"].(map[string]any)
+	_, has := own[inDirectory]
+	return has
+}
+
+// input is the schema of a tool's input: that of the arguments of its command, with inDirectory added.
+func input(argument spec.Opaque) spec.Opaque {
+	properties := map[string]any{inDirectory: map[string]any{
+		"type": "string",
+		"description": "The directory the command runs in: an absolute path, or one relative to the directory " +
+			"the server was started in, which is the default.",
+	}}
+	if own, ok := argument["properties"].(map[string]any); ok {
+		maps.Copy(properties, own)
+	}
+	argument["properties"] = properties
+	return argument
 }
 
 // toolName is the command as it is typed, with an underscore for each space: `shop_sync`. What is typed has no
@@ -106,6 +134,7 @@ func key(command spec.CommandReport) string {
 // start is the handler of a command's tool: it starts the command and answers with what it wrote. The command
 // ends with the request and with the server.
 func start(served context.Context, core *sdk.Executor, c sdk.Command, command spec.CommandReport) mcp.ToolHandler {
+	own := hasOwnDirectory(command)
 	return func(asked context.Context, request *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		var config spec.Opaque
 		if len(request.Params.Arguments) > 0 {
@@ -116,6 +145,18 @@ func start(served context.Context, core *sdk.Executor, c sdk.Command, command sp
 		if config == nil { // a client may leave the arguments out, or send null
 			config = spec.Opaque{}
 		}
+		directory := string(c.Directory)
+		if named, ok := config[inDirectory]; ok && !own {
+			at, ok := named.(string)
+			if !ok {
+				return nil, fmt.Errorf("%s: %v is no path", inDirectory, named)
+			}
+			if !filepath.IsAbs(at) {
+				at = filepath.Join(directory, at)
+			}
+			directory = at
+			delete(config, inDirectory)
+		}
 		if command.Path != "" {
 			config = spec.Opaque{string(command.Path): config}
 		}
@@ -124,7 +165,7 @@ func start(served context.Context, core *sdk.Executor, c sdk.Command, command sp
 		defer context.AfterFunc(asked, end)()
 		var out bytes.Buffer // stdout and stderr, in the order they came
 		err := core.RunCommand(ctx, "subcommand:"+key(command),
-			spec.RunInput{Config: config, Directory: spec.Directory(c.Directory), Format: c.Format}, sdk.CommandIO{Stdout: &out, Stderr: &out})
+			spec.RunInput{Config: config, Directory: spec.Directory(directory), Format: c.Format}, sdk.CommandIO{Stdout: &out, Stderr: &out})
 		if err != nil {
 			_, _ = fmt.Fprintf(&out, "%s\n", err)
 		}
