@@ -38,7 +38,7 @@ type core struct {
 
 func (c core) Get(_ context.Context, in *pb.GetInput) (*pb.GetOutput, error) {
 	if c.refusal != "" {
-		return nil, callerror.Errorf("denied", "%s", c.refusal)
+		return nil, callerror.Errorf("unavailable", "%s", c.refusal)
 	}
 	if string(in.GetGet()) != `{"command":{}}` {
 		return nil, callerror.Errorf("invalid", "get %s", in.GetGet())

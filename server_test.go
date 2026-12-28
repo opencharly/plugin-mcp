@@ -206,7 +206,7 @@ func TestThePluginAnswersAnErrorWhenNothingWasObserved(t *testing.T) {
 		with  object
 		want  string
 	}{
-		"no forward":        {"mcp", ping, at(t, "127.0.0.1:1", "mcp"), "denied: "},
+		"no forward":        {"mcp", ping, at(t, "127.0.0.1:1", "mcp"), "invalid: venue shell does not serve forward"},
 		"no such endpoint":  {"mcp", ping, nil, "invalid: no endpoint \"toolkit\""},
 		"an http endpoint":  {"mcp", ping, at(t, "127.0.0.1:1", "http"), "invalid: the endpoint \"toolkit\""},
 		"a udp endpoint":    {"mcp", ping, udp, "invalid: the endpoint \"toolkit\""},
