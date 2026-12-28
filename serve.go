@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -79,13 +81,31 @@ func offer(ctx context.Context, core *sdk.Executor, c sdk.Command) (*mcp.Server,
 		if command.Summary != says { // a word that is one command has one text (D-PROTO-25)
 			says = command.Summary + "\n\n" + says
 		}
-		tool := &mcp.Tool{Name: toolName(command), Description: string(says), InputSchema: command.Argument}
+		tool := &mcp.Tool{Name: toolName(command), Description: string(says), InputSchema: input(command.Argument)}
 		if command.Mutates { // of any other command core only says that it changes no deployment
 			tool.Annotations = &mcp.ToolAnnotations{DestructiveHint: &command.Mutates}
 		}
 		offered.AddTool(tool, start(ctx, core, c, command))
 	}
 	return offered, nil
+}
+
+// inDirectory is the input of a tool that says where its command runs. The name of an argument has no hyphen
+// (#ArgumentName), so it is never an argument of the command.
+const inDirectory = "in-directory"
+
+// input is the schema of a tool's input: that of the arguments of its command, with inDirectory added.
+func input(argument spec.Opaque) spec.Opaque {
+	properties := map[string]any{inDirectory: map[string]any{
+		"type": "string",
+		"description": "The directory the command runs in: an absolute path, or one relative to the directory " +
+			"the server was started in, which is the default.",
+	}}
+	if own, ok := argument["properties"].(map[string]any); ok {
+		maps.Copy(properties, own)
+	}
+	argument["properties"] = properties
+	return argument
 }
 
 // toolName is the command as it is typed, with an underscore for each space: `shop_sync`. What is typed has no
@@ -116,6 +136,18 @@ func start(served context.Context, core *sdk.Executor, c sdk.Command, command sp
 		if config == nil { // a client may leave the arguments out, or send null
 			config = spec.Opaque{}
 		}
+		directory := string(c.Directory)
+		if named, ok := config[inDirectory]; ok {
+			at, ok := named.(string)
+			if !ok {
+				return nil, fmt.Errorf("%s: %v is no path", inDirectory, named)
+			}
+			if !filepath.IsAbs(at) {
+				at = filepath.Join(directory, at)
+			}
+			directory = at
+			delete(config, inDirectory)
+		}
 		if command.Path != "" {
 			config = spec.Opaque{string(command.Path): config}
 		}
@@ -124,7 +156,7 @@ func start(served context.Context, core *sdk.Executor, c sdk.Command, command sp
 		defer context.AfterFunc(asked, end)()
 		var out bytes.Buffer // stdout and stderr, in the order they came
 		err := core.RunCommand(ctx, "subcommand:"+key(command),
-			spec.RunInput{Config: config, Directory: spec.Directory(c.Directory), Format: c.Format}, sdk.CommandIO{Stdout: &out, Stderr: &out})
+			spec.RunInput{Config: config, Directory: spec.Directory(directory), Format: c.Format}, sdk.CommandIO{Stdout: &out, Stderr: &out})
 		if err != nil {
 			_, _ = fmt.Fprintf(&out, "%s\n", err)
 		}
