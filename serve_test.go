@@ -26,7 +26,8 @@ const reports = `{"command":[
  {"word":"mcp","namespace":"new-strata","summary":"Theirs.","description":"Theirs.","argument":{"type":"object"},"deadline":"1m","mutates":false},
  {"word":"stop","summary":"Stop a deployment.","description":"Stop a deployment.","argument":{"type":"object"},"deadline":"1m","mutates":true},
  {"word":"new_strata","path":"status","summary":"Look.","description":"Look.","argument":{"type":"object"},"deadline":"1m","mutates":true},
- {"word":"status","namespace":"new-strata","summary":"Wait.","description":"Wait.","argument":{"type":"object"},"deadline":"1m","mutates":false}]}`
+ {"word":"status","namespace":"new-strata","summary":"Wait.","description":"Wait.","argument":{"type":"object"},"deadline":"1m","mutates":false},
+ {"word":"unpack","summary":"Unpack.","description":"Unpack.","argument":{"type":"object","properties":{"in_directory":{"type":"integer"}}},"deadline":"1m","mutates":false}]}`
 
 // core has the commands of reports. `new-strata.status` runs until its call ends, and then says so on ended.
 type core struct {
@@ -208,17 +209,23 @@ func TestTheCommandsOfCharlyAreTools(t *testing.T) {
 				tools = append(tools, fmt.Sprintf("%s %s %q", tool.Name, hint(tool), tool.Description))
 				schema := tool.InputSchema.(map[string]any)
 				properties := schema["properties"].(map[string]any)
-				if at, _ := json.Marshal(properties["in-directory"]); string(at) != `{"description":"The directory the command runs in: an absolute path, or one relative to the directory the server was started in, which is the default.","type":"string"}` {
-					t.Errorf("%s takes the in-directory %s", tool.Name, at)
+				if tool.Name == "unpack" { // it has an argument of that name
+					if at, _ := json.Marshal(properties["in_directory"]); string(at) != `{"type":"integer"}` {
+						t.Errorf("unpack takes the in_directory %s", at)
+					}
+					continue
 				}
-				delete(properties, "in-directory")
+				if at, _ := json.Marshal(properties["in_directory"]); string(at) != `{"description":"The directory the command runs in: an absolute path, or one relative to the directory the server was started in, which is the default.","type":"string"}` {
+					t.Errorf("%s takes the in_directory %s", tool.Name, at)
+				}
+				delete(properties, "in_directory")
 				if tool.Name == "box_new_project" {
 					if got, _ := json.Marshal(schema); string(got) != `{"additionalProperties":false,"properties":{"name":{"type":"string"}},"required":["name"],"type":"object"}` {
 						t.Errorf("of its command it takes %s", got)
 					}
 				}
 			}
-			want := `box_new_project - "Boxes.\n\nMake a project." new-strata.mcp - "Theirs." new-strata.status - "Wait." new-strata_status true "Look." stop true "Stop a deployment."`
+			want := `box_new_project - "Boxes.\n\nMake a project." new-strata.mcp - "Theirs." new-strata.status - "Wait." new-strata_status true "Look." stop true "Stop a deployment." unpack - "Unpack."`
 			if got := strings.Join(tools, " "); got != want {
 				t.Errorf("the tools are\n%s, want\n%s", got, want)
 			}
@@ -231,8 +238,9 @@ func TestTheCommandsOfCharlyAreTools(t *testing.T) {
 				{"new-strata_status", nil, `subcommand:new_strata {"config":{"status":{}},"directory":"/work","format":"json"}` + "\n", false},
 				{"box_new_project", map[string]any{"name": "shop"}, `subcommand:box {"config":{"new project":{"name":"shop"}},"directory":"/work","format":"json"}` + "\n", false},
 				{"stop", nil, `subcommand:stop {"config":{},"directory":"/work","format":"json"}` + "\nsubcommand:stop ended with status 3\n", true},
-				{"box_new_project", map[string]any{"name": "shop", "in-directory": "/srv"}, `subcommand:box {"config":{"new project":{"name":"shop"}},"directory":"/srv","format":"json"}` + "\n", false},
-				{"new-strata_status", map[string]any{"in-directory": "../other"}, `subcommand:new_strata {"config":{"status":{}},"directory":"/other","format":"json"}` + "\n", false},
+				{"box_new_project", map[string]any{"name": "shop", "in_directory": "/srv"}, `subcommand:box {"config":{"new project":{"name":"shop"}},"directory":"/srv","format":"json"}` + "\n", false},
+				{"new-strata_status", map[string]any{"in_directory": "../other"}, `subcommand:new_strata {"config":{"status":{}},"directory":"/other","format":"json"}` + "\n", false},
+				{"unpack", map[string]any{"in_directory": 7}, `subcommand:unpack {"config":{"in_directory":7},"directory":"/work","format":"json"}` + "\n", false},
 			} {
 				answer, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: c.tool, Arguments: c.arguments})
 				if err != nil {
@@ -246,11 +254,11 @@ func TestTheCommandsOfCharlyAreTools(t *testing.T) {
 	}
 }
 
-// TestADirectoryIsAPath: a tool is not started in the server's directory when somebody asked for another one.
+// TestADirectoryIsAPath: a directory that is no text is refused, and the command is not started in another one.
 func TestADirectoryIsAPath(t *testing.T) {
 	client, _ := started(t, core{}, true)
-	_, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: "stop", Arguments: map[string]any{"in-directory": 7}})
-	if err == nil || !strings.Contains(err.Error(), "in-directory: 7 is no path") {
+	_, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: "stop", Arguments: map[string]any{"in_directory": 7}})
+	if err == nil || !strings.Contains(err.Error(), "in_directory: 7 is no path") {
 		t.Errorf("the tool answers %v", err)
 	}
 }
