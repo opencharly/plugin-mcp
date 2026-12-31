@@ -1,10 +1,9 @@
 // Package mcp is both roles of the word `mcp`. The check verb observes an MCP server: whether it answers, the
-// tools it has or what one of them answers. Core compares what it saw with what the check expects (D-ROLE-5).
-// The command `charly mcp serve` is such a server, and its tools are charly's commands (D-PROTO-25).
+// tools it has or what one of them answers (D-MCP-2).
+// The command `charly mcp serve` is such a server, and its tools are charly's commands (D-MCP-4).
 //
 // One server serves it in both places a plugin runs: core calls NewServer in its own process for
-// the copy its binary carries, and cmd/serve starts the same server as a process of its own
-// (D-CORE-4, D-PROTO-3).
+// the copy its binary carries, and cmd/serve starts the same server as a process of its own.
 package mcp
 
 import (
@@ -91,7 +90,7 @@ func reach(ctx context.Context, check *sdk.VerbCheck, name spec.Name) (at place,
 }
 
 // asking sends each request for the host it has, whatever address it goes to: endpoints of one port may differ in
-// their host alone (D-CAP-8).
+// their host alone (D-MCP-2).
 type asking struct {
 	http.RoundTripper
 	host string

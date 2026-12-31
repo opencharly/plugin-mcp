@@ -23,7 +23,7 @@ type McpCheckAlt struct {
 	} `yaml:"call,omitempty" json:"call"`
 }
 
-// The server is named by the endpoint the stack provides for it (D-CAP-8). Without a `name` the check sees the
+// The server is named by the endpoint the stack provides for it (D-MCP-2). Without a `name` the check sees the
 // server's tools; with one, whether the server has that tool.
 type McpCheckEndpoint struct {
 	Endpoint spec.Name `yaml:"endpoint,omitempty" json:"endpoint"`
@@ -44,7 +44,7 @@ type McpCheckCall struct {
 }
 
 // #McpAccess — what the verb needs of the venue the check runs in: the server listens on a port there, which
-// core forwards to the plugin (D-SCH-10, D-VENUE-2).
+// core forwards to the plugin (D-MCP-2).
 type McpAccess []any /* CUE closed list */
 
 // Offer charly's commands to a program that speaks MCP, such as a coding agent.

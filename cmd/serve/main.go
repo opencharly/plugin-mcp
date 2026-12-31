@@ -1,4 +1,4 @@
-// Command serve runs the plugin as a process of its own, on the descriptors core hands it (D-PROTO-2).
+// Command serve runs the plugin as a process of its own, on the descriptors core hands it.
 package main
 
 import (

@@ -176,7 +176,7 @@ func TestAServerThatDoesNotAnswerIsAResult(t *testing.T) {
 }
 
 // TestTheServerSeesItsOwnHost: the server is reached at another address than a program in the venue uses, and two
-// endpoints of one port may differ in their host (D-CAP-8).
+// endpoints of one port may differ in their host (D-MCP-2).
 func TestTheServerSeesItsOwnHost(t *testing.T) {
 	hosts := make(chan string, 10)
 	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

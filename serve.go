@@ -123,7 +123,7 @@ func toolName(command spec.CommandReport) string {
 	return strings.ReplaceAll(strings.TrimSpace(typed+" "+string(command.Path)), " ", "_")
 }
 
-// key is the word of the command as a key has it (D-PROTO-25).
+// key is the word of the command as a key has it (D-MCP-4).
 func key(command spec.CommandReport) string {
 	if command.Namespace == "" {
 		return string(command.Word)
