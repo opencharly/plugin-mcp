@@ -32,7 +32,8 @@ command runs in: the server's directory unless written, a relative path starting
 own argument is named `in_directory` takes that argument as its input and always runs in the server's
 directory. A plugin that reads its words itself, such as `box`, has one tool whose input is the list `args`.
 
-**D-MCP-5 A tool answers with everything the command wrote; `charly --format json mcp serve` asks each command for JSON.** A
+**D-MCP-5 A tool answers with everything the command wrote; `charly --json mcp serve` asks each command for JSON
+(D-CMD-6).** A
 tool that changes a deployment is marked destructive, which is a hint and no protection: whoever reaches the
 server can run every command, and it asks for nobody's permission. A command that a tool started is stopped
 when the agent cancels its request, when the client on stdio leaves and when the server ends.
