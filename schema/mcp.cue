@@ -1,5 +1,5 @@
-// The `mcp` verb: observe an MCP server through the endpoint its stack provides. The fields beside it, such as
-// stdout, are spec's, not the verb's (D-VERB-3).
+// The `mcp` verb: observe an MCP server through the endpoint its stack provides (D-MCP-2). The fields beside it, such as
+// stdout, are spec's, not the verb's.
 //
 // params/cue_types_gen.go is generated from this file; params/params_test.go holds the two together.
 
@@ -16,10 +16,10 @@ import "github.com/opencharly/spec/schema"
 }
 
 // #McpAccess — what the verb needs of the venue the check runs in: the server listens on a port there, which
-// core forwards to the plugin (D-SCH-10, D-VENUE-2).
+// core forwards to the plugin (D-MCP-2).
 #McpAccess: ["forward"]
 
-// The server is named by the endpoint the stack provides for it (D-CAP-8). Without a `name` the check sees the
+// The server is named by the endpoint the stack provides for it (D-MCP-2). Without a `name` the check sees the
 // server's tools; with one, whether the server has that tool.
 #McpCheckEndpoint: {endpoint!: schema.#Name}
 #McpCheckTool:     {endpoint!: schema.#Name, name?: schema.#Text}
@@ -32,7 +32,7 @@ import "github.com/opencharly/spec/schema"
 	// It asks for nobody's permission: whoever reaches it can run every command. A tool that changes a deployment
 	// is marked destructive. The server ends when it is stopped, or, with --stdio, when its client leaves.
 	serve: {
-		deadline: "8760h" // a server ends with its client or its operator; a call has a deadline (D-PROTO-8)
+		deadline: "8760h" // a server ends with its client or its operator; a call has a deadline
 		argument: #McpServeArgument
 	}
 }

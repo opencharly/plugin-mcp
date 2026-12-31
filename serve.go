@@ -78,7 +78,7 @@ func offer(ctx context.Context, core *sdk.Executor, c sdk.Command) (*mcp.Server,
 			continue
 		}
 		says := command.Description
-		if command.Summary != says { // a word that is one command has one text (D-PROTO-25)
+		if command.Summary != says { // a word that is one command has one text (D-MCP-4)
 			says = command.Summary + "\n\n" + says
 		}
 		handler := start(ctx, core, c, command) // before input, which adds to the arguments of the command
@@ -123,7 +123,7 @@ func toolName(command spec.CommandReport) string {
 	return strings.ReplaceAll(strings.TrimSpace(typed+" "+string(command.Path)), " ", "_")
 }
 
-// key is the word of the command as a key has it (D-PROTO-25).
+// key is the word of the command as a key has it (D-MCP-4).
 func key(command spec.CommandReport) string {
 	if command.Namespace == "" {
 		return string(command.Word)
