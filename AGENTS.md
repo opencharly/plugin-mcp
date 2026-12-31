@@ -3,7 +3,8 @@
 > The org rulebook is the umbrella [`AGENTS.md`](https://github.com/opencharly/opencharly/blob/main/AGENTS.md)
 > (opencharly/opencharly). It governs this repo. This file adds the rules only this repo has; read
 > the org rulebook first. The D-numbers are rows of the umbrella's
-> [`DESIGN.md`](https://github.com/opencharly/opencharly/blob/main/DESIGN.md).
+> [`DESIGN.md`](https://github.com/opencharly/opencharly/blob/main/DESIGN.md), and the `mcp` word's of this repository's
+> [`DESIGN.md`](DESIGN.md).
 
 ## C0 for this repo
 
@@ -13,13 +14,13 @@
 
 ## The tools are what core reports
 
-*Enforces: C4 (D-PROTO-25).* **When:** a tool of `charly mcp serve` lacks something or says it wrong. **Do:** change the
+*Enforces: C4 (D-MCP-4).* **When:** a tool of `charly mcp serve` lacks something or says it wrong. **Do:** change the
 definition of that command in its own plugin. This repository has no list of commands, and it never runs the charly
 binary. **Done when:** `serve.go` names no command but `mcp`.
 
 ## No command outlives who asked for it
 
-*Enforces: C8 (D-PROTO-8).* **When:** you change how the server or a call ends. **Do:** end the command with the
+*Enforces: C8 (D-MCP-5).* **When:** you change how the server or a call ends. **Do:** end the command with the
 request, with the client on stdio and with the server. **Done when:** `TestNoCommandOutlivesWhoAskedForIt` passes.
 
 ## The gate

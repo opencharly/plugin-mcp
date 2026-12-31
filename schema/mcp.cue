@@ -32,7 +32,7 @@ import "github.com/opencharly/spec/schema"
 	// It asks for nobody's permission: whoever reaches it can run every command. A tool that changes a deployment
 	// is marked destructive. The server ends when it is stopped, or, with --stdio, when its client leaves.
 	serve: {
-		deadline: "8760h" // a server ends with its client or its operator; a call has a deadline (D-PROTO-8)
+		deadline: "8760h" // a server ends with its client or its operator; a call has a deadline (D-MCP-5)
 		argument: #McpServeArgument
 	}
 }
